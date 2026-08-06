@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+A Lezer grammar for Erlang up to OTP 29, written from scratch: no CodeMirror 6
+grammar for the language existed, on npm or anywhere else.
+
+98.11% of 8923 files from OTP, RabbitMQ, EMQX, ejabberd, Cowboy, rebar3, Ranch,
+riak_core, erlang_ls, hackney, PropEr, epgsql, mochiweb, lager, meck, elli,
+gproc, gen_smtp, jsx and poolboy parse with no error node.
+
+What it reads that a CodeMirror 5 stream mode did not: a tree. Patterns and
+expressions share one rule, the way Erlang's own grammar reads a `case`, so bit
+syntax and comprehensions fall out of the operators rather than needing rules
+of their own. Types are a second grammar, reached from `-spec`, `-type` and the
+`::` that annotates a record field.
+
+The dialects nobody writes modules in are here too: a form may be a bare
+expression, and a pasted shell session is read as its prompts, what was typed
+at them and the terms printed back.

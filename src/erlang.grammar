@@ -1,0 +1,504 @@
+// Erlang.
+//
+// A file is a run of forms, and a form ends at a period followed by
+// whitespace. That period is the one thing the language cannot say with a
+// context-free rule, because `.` also reaches a record field and closes a
+// float, so `src/tokens.ts` reads the character after it and hands back
+// `FormEnd` or nothing. Three more live there: a string, whose escapes are
+// their own tokens; a triple-quoted string, which ends at a run of quotes as
+// long as the one that opened it; and a sigil, whose closing delimiter is
+// whichever character stood after its name.
+//
+// Patterns are not written down. Erlang's own grammar gave up on telling a
+// pattern from an expression in `case` and reads both with one rule, and what
+// is left is a check the compiler makes rather than a shape a parser can see.
+// One expression rule reads `f(#state{n = N} = S)` and the body under it,
+// which is half the size of the alternative and colours both the same way.
+//
+// Bit syntax comes free from that decision. `<<X:8/binary-unit:8>>` is an
+// expression made of `:`, `/` and `-`, all three of which the operator rules
+// already have, so a binary is a bracket around a comma-separated list and its
+// type specifiers are ordinary atoms. A comprehension is the same story:
+// `<-`, `<=`, `=>`, `:=` and `&&` are operators with a precedence, so a
+// qualifier needs no rule of its own and `[X || {K, V} <- L, K > 1]` falls out
+// of the list rule.
+//
+// Types are a second grammar, reached from the attributes that hold one and
+// from `::` wherever an expression carries an annotation. Erlang writes a
+// record's field types inside the ordinary `-record(...)` attribute, so the
+// two languages meet in the middle of a tuple and the annotation operator is
+// the seam.
+//
+// The attribute names that mean something are read with `@extend`, so `type`,
+// `spec` and `record` stay ordinary atoms in the code under them, which is
+// where they mostly appear. Each of those rules takes a payload that cannot
+// open with `(`, and the general rule takes nothing but a payload that does,
+// so the two never both fit and the parser is never left holding two readings
+// of one form.
+
+@precedence {
+  typeCall @left,
+  typePrefix @right,
+  typeMult @left,
+  typeAdd @left,
+  typeRange @left,
+  typeUnion @left,
+  typeMapOp @right,
+  typeAnn @right,
+
+  remote @left,
+  call @left,
+  hash @left,
+  prefix @right,
+  mult @left,
+  add @left,
+  listop @right,
+  comp @left,
+  andalso @right,
+  orelse @right,
+  assign @right,
+  mapOp @right,
+  generate @left,
+  zip @left,
+  ann @right,
+  catchOp @right
+}
+
+@top File { Shebang? form* }
+
+form {
+  Attribute |
+  DocAttribute |
+  ExpressionForm |
+  FunctionDefinition |
+  RecordAttribute |
+  ShellCommand |
+  SpecAttribute |
+  TypeAttribute |
+  FormEnd
+}
+
+// ── Attributes ────────────────────────────────────────────────────────────────
+
+// Everything from `-module(m).` to `-compile({inline, [f/1]}).`. The name is a
+// node so a reader can find it, and the payload is the argument list every
+// attribute but the four below is written with. `-endif.` has none.
+//
+// `if` is an attribute name as well as a keyword, because the preprocessor
+// runs before the word means what the language says it means.
+Attribute { AttributeStart AttributeName ArgumentList? FormEnd }
+
+AttributeName { atom | kw<"if"> }
+
+// `-doc "text".` and `-moduledoc """ ... """.`, whose payload is written
+// without brackets. A payload that opens with `(` is the ordinary attribute
+// above, which is why the values here are counted out rather than left as any
+// expression: two rules that both read `-doc(...)` would be two readings of
+// one form.
+DocAttribute { AttributeStart docWord docValue FormEnd }
+
+docValue { Atom | List | Map | MacroCall | QuotedAtom | Sigil | String | TripleString | Tuple }
+
+// The native record declaration OTP 29 added: `-record #point{x = 0, y = 0}.`
+// The older `-record(point, {x = 0, y = 0}).` is an ordinary attribute, and
+// its field types are read through the annotation operator like any other
+// expression.
+RecordAttribute { AttributeStart recordWord "#" RecordName RecordFields FormEnd }
+
+// `-spec f(A) -> B when A :: integer().`, and the same for `-callback`. The
+// parenthesised `-spec(f(A) -> B).` is here too rather than left to the
+// ordinary attribute rule: an arrow is not an expression, so a spec written
+// either way still has only this one reading.
+SpecAttribute { AttributeStart specWord (specBody | "(" specBody ")") FormEnd }
+
+specBody { SpecName specClause (";" specClause)* }
+
+SpecName { specAtom (":" specAtom)? }
+
+specAtom { Atom | QuotedAtom | MacroCall }
+
+specClause { FunctionSignature (whenKeyword TypeConstraints)? }
+
+FunctionSignature { ArgumentTypes "->" typeExpr }
+
+ArgumentTypes { "(" (Ellipsis | typeExpr ("," typeExpr)*)? ")" }
+
+TypeConstraints { typeExpr ("," typeExpr)* }
+
+// `-type queue(T) :: {[T], [T]}.`, and `-opaque` and `-nominal`, which differ
+// from it only in what a compiler may do with the name.
+TypeAttribute { AttributeStart typeWord TypeDefinition FormEnd }
+
+TypeDefinition { (TypeName | QuotedAtom) TypeParameters? "::" typeExpr }
+
+TypeParameters { "(" (typeExpr ("," typeExpr)*)? ")" }
+
+// ── Functions ─────────────────────────────────────────────────────────────────
+
+FunctionDefinition { FunctionClause (";" FunctionClause)* FormEnd }
+
+FunctionClause { FunctionName ArgumentList Guard? "->" Body }
+
+FunctionName { atom ~formHead | quotedAtom ~formHead | MacroCall ~formHead }
+
+// A form that is an expression rather than a definition. Two things are
+// written this way and neither is a module: the Erlang shell, whose input is
+// one expression at a time, and the macro that stands for a whole clause,
+// `?TESTCASE(empty_list);`. Both are ambiguous with a function clause up to the
+// arrow that one of them has and the other has not, so the two readings are
+// marked as such and the parser carries both until the arrow settles it.
+ExpressionForm { Body (";" Body)* FormEnd }
+
+// One turn of a pasted shell session: what was typed at the prompt, and the
+// lines the shell printed under it.
+ShellCommand { ShellPrompt Body (";" Body)* FormEnd ShellOutput* }
+
+// An argument may carry a guard, which no call has and every macro that
+// expands to a clause does: `?assertMatch({ok, N} when N > 0, f())`.
+ArgumentList { "(" (argument ("," argument)*)? ")" }
+
+argument { expression ArgumentGuard? }
+
+// The guard a macro argument carries is joined by `;` and never by `,`,
+// because the comma that would join it is the comma between arguments.
+ArgumentGuard { whenKeyword expression (";" expression)* }
+
+Guard { whenKeyword guardSequence }
+
+guardSequence { expression (("," | ";") expression)* }
+
+Body { expression ("," expression)* }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression {
+  Atom |
+  BinaryExpression |
+  Bitstring |
+  BlockExpression |
+  CallExpression |
+  CaseExpression |
+  CatchExpression |
+  Char |
+  Float |
+  FunExpression |
+  IfExpression |
+  Integer |
+  List |
+  MacroCall ~formHead |
+  Map |
+  MapUpdate |
+  MaybeExpression |
+  ParenExpression |
+  QuotedAtom |
+  ReceiveExpression |
+  Record |
+  RecordAccess |
+  RecordIndex |
+  RecordUpdate |
+  RemoteExpression |
+  Sigil |
+  String |
+  TripleString |
+  TryExpression |
+  Tuple |
+  UnaryExpression |
+  Universal |
+  Variable
+}
+
+Atom { atom ~formHead }
+
+QuotedAtom { quotedAtom ~formHead }
+
+Universal { universal }
+
+Variable { variable }
+
+BinaryExpression {
+  expression !mult ("*" | "/" | kw<"div"> | kw<"rem"> | kw<"band"> | kw<"and">) expression |
+  expression !add ("+" | "-" | kw<"bor"> | kw<"bxor"> | kw<"bsl"> | kw<"bsr"> | kw<"or"> | kw<"xor">) expression |
+  expression !listop ("++" | "--") expression |
+  expression !comp ("==" | "/=" | "=<" | "<" | ">=" | ">" | "=:=" | "=/=") expression |
+  expression !andalso kw<"andalso"> expression |
+  expression !orelse kw<"orelse"> expression |
+  expression !assign ("=" | "!" | "?=") expression |
+  expression !mapOp ("=>" | ":=") expression |
+  expression !generate ("<-" | "<:-" | "<=" | "<:=") expression |
+  expression !zip "&&" expression |
+  expression !ann "::" typeExpr
+}
+
+UnaryExpression { ("+" | "-" | kw<"bnot"> | kw<"not">) !prefix expression }
+
+CatchExpression { kw<"catch"> !catchOp expression }
+
+ParenExpression { "(" expression ")" }
+
+// A call is any expression with an argument list after it, which is what makes
+// `M:F(A)`, `?MACRO(A)` and `(fun ... end)(A)` calls without a rule apiece.
+CallExpression { expression !call ArgumentList }
+
+RemoteExpression { expression !remote ":" expression }
+
+Tuple { "{" (expression ("," expression)*)? "}" }
+
+// The tail after `|` is the cons cell `[H | T]` is written with, and the
+// qualifiers after `||` make the same brackets a comprehension.
+List { "[" (expression ("," expression)* ("|" expression | Qualifiers)?)? "]" }
+
+Bitstring { "<<" (expression ("," expression)* Qualifiers?)? ">>" }
+
+Qualifiers { "||" expression ("," expression)* }
+
+Map { "#" MapFields }
+
+MapUpdate { expression !hash "#" MapFields }
+
+MapFields { "{" (expression ("," expression)* Qualifiers?)? "}" }
+
+// A macro that expands to a record's name carries the `#` with it, so
+// `?caps{host = H}` is a record whose head is the macro alone.
+Record { "#" recordRef RecordFields | MacroCall !hash RecordFields }
+
+RecordUpdate { expression !hash "#" recordRef RecordFields }
+
+RecordIndex { "#" recordRef "." Field }
+
+RecordAccess { expression !hash "#" recordRef "." Field }
+
+// OTP 29 lets a record say which module declared it, so a name here is one
+// atom or two.
+recordRef { RecordName (":" RecordName)? }
+
+RecordName { atom | quotedAtom | variable | universal | MacroCall | reservedWord }
+
+RecordFields { "{" (RecordField ("," RecordField)*)? "}" }
+
+RecordField { (Field | Variable | Universal | MacroCall) ("=" expression)? ("::" typeExpr)? }
+
+Field { atom | quotedAtom | reservedWord }
+
+// ── Blocks ────────────────────────────────────────────────────────────────────
+
+BlockExpression { kw<"begin"> Body kw<"end"> }
+
+CaseExpression { kw<"case"> expression ofKeyword caseClauses kw<"end"> }
+
+caseClauses { CaseClause (";" CaseClause)* }
+
+CaseClause { expression Guard? "->" Body }
+
+IfExpression { kw<"if"> IfClause (";" IfClause)* kw<"end"> }
+
+IfClause { guardSequence "->" Body }
+
+ReceiveExpression {
+  kw<"receive">
+  (caseClauses (afterKeyword expression "->" Body)? | afterKeyword expression "->" Body)
+  kw<"end">
+}
+
+TryExpression {
+  kw<"try"> Body (ofKeyword caseClauses)? (kw<"catch"> catchClauses)? (afterKeyword Body)? kw<"end">
+}
+
+// A catch clause carries its class and its stack trace in the pattern:
+// `error:Reason:Stack` is the remote operator twice over, which is how Erlang
+// writes it and how the expression rules already read it.
+catchClauses { CatchClause (";" CatchClause)* }
+
+CatchClause { expression Guard? "->" Body }
+
+MaybeExpression { maybeWord Body (elseWord caseClauses)? kw<"end"> }
+
+// `fun lists:map/2` names a function, `fun (X) -> X end` is one, and
+// `fun Loop(X) -> ... end` is one that can call itself.
+FunExpression { kw<"fun"> (FunctionReference | funClauses kw<"end">) }
+
+FunctionReference {
+  referenceName (":" referenceName)? "/" (Integer | Variable | MacroCall)
+}
+
+referenceName { Atom | MacroCall | QuotedAtom | Variable }
+
+funClauses { FunClause (";" FunClause)* }
+
+FunClause { (Universal | Variable)? ArgumentList Guard? "->" Body }
+
+// ── Macros ────────────────────────────────────────────────────────────────────
+
+// `?MODULE`, `?assertEqual(A, B)` and the `??Arg` that stringifies what it was
+// handed. The preprocessor runs before the parser does, so a macro stands
+// wherever its expansion would have. The arguments are not part of it: a macro
+// with an argument list is the call rule applied to a macro, which is the same
+// shape `M:F(A)` has and one fewer reading of `?f(X)`.
+MacroCall { "?" "?"? MacroName }
+
+MacroName { atom | quotedAtom | variable | universal | reservedWord }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+typeExpr {
+  BinaryType |
+  BitstringType |
+  Char |
+  Float |
+  FunType |
+  Integer |
+  ListType |
+  MacroCall |
+  MapType |
+  ParenType |
+  QuotedAtom |
+  RecordType |
+  String |
+  TupleType |
+  TypeApplication |
+  TypeName |
+  UnaryType |
+  Universal |
+  Variable
+}
+
+TypeName { atom }
+
+TypeApplication { typeExpr !typeCall TypeArguments }
+
+TypeArguments { "(" (typeExpr ("," typeExpr)*)? ")" }
+
+BinaryType {
+  typeExpr !typeMult ("*" | "/" | kw<"div"> | kw<"rem"> | kw<"band">) typeExpr |
+  typeExpr !typeAdd ("+" | "-" | kw<"bor"> | kw<"bxor"> | kw<"bsl"> | kw<"bsr">) typeExpr |
+  typeExpr !typeRange ".." typeExpr |
+  typeExpr !typeUnion "|" typeExpr |
+  typeExpr !typeMapOp ("=>" | ":=") typeExpr |
+  typeExpr !typeAnn "::" typeExpr |
+  typeExpr !typeCall ":" typeExpr
+}
+
+UnaryType { ("+" | "-" | kw<"bnot">) !typePrefix typeExpr }
+
+ParenType { "(" typeExpr ")" }
+
+TupleType { "{" (typeExpr ("," typeExpr)*)? "}" }
+
+ListType { "[" (typeExpr ("," typeExpr)* ("," Ellipsis)?)? "]" }
+
+MapType { "#" "{" (typeExpr ("," typeExpr)*)? "}" }
+
+RecordType { "#" RecordName "{" (typeExpr ("," typeExpr)*)? "}" }
+
+BitstringType { "<<" (typeExpr ("," typeExpr)*)? ">>" }
+
+FunType { kw<"fun"> "(" FunctionSignature? ")" }
+
+// ── Words ─────────────────────────────────────────────────────────────────────
+
+kw<word> { @specialize[@name={word}]<atom, word> }
+
+// `maybe` and `else` are keywords only where the feature that added them is
+// on, and the atoms `maybe` and `else` are older than the feature. Reading
+// them the second way wherever a block cannot stand keeps both.
+maybeWord { @extend[@name=maybe]<atom, "maybe"> }
+elseWord { @extend[@name=else]<atom, "else"> }
+
+afterKeyword { @specialize[@name=after]<atom, "after"> }
+ofKeyword { @specialize[@name=of]<atom, "of"> }
+whenKeyword { @specialize[@name=when]<atom, "when"> }
+
+docWord { @extend[@name=doc]<atom, "doc"> | @extend[@name=moduledoc]<atom, "moduledoc"> }
+recordWord { @extend[@name=record]<atom, "record"> }
+specWord { @extend[@name=spec]<atom, "spec"> | @extend[@name=callback]<atom, "callback"> }
+typeWord {
+  @extend[@name=type]<atom, "type"> |
+  @extend[@name=opaque]<atom, "opaque"> |
+  @extend[@name=nominal]<atom, "nominal">
+}
+
+// A word the language reserved can still name a record or a field, which is
+// the one place Erlang lets it back in.
+reservedWord {
+  kw<"after"> | kw<"and"> | kw<"andalso"> | kw<"band"> | kw<"begin"> | kw<"bnot"> |
+  kw<"bor"> | kw<"bsl"> | kw<"bsr"> | kw<"bxor"> | kw<"case"> | kw<"catch"> |
+  kw<"cond"> | kw<"div"> | kw<"end"> | kw<"fun"> | kw<"if"> | kw<"let"> |
+  kw<"not"> | kw<"of"> | kw<"or"> | kw<"orelse"> | kw<"receive"> | kw<"rem"> |
+  kw<"try"> | kw<"when"> | kw<"xor">
+}
+
+// Strings written next to each other are one string, and a macro standing
+// among them is a string too by the time the compiler sees it.
+String { stringPiece (stringPiece | MacroCall)* }
+
+stringPiece { StringStart (StringContent | Escape)* StringEnd }
+
+@skip { whitespace | Comment }
+
+@external tokens attributes from "./tokens" { AttributeStart }
+
+@external tokens shell from "./tokens" { ShellOutput, ShellPrompt }
+
+@external tokens formEnd from "./tokens" { FormEnd }
+
+@external tokens strings from "./tokens" {
+  StringStart,
+  StringContent,
+  StringEnd,
+  Escape,
+  TripleString
+}
+
+@external tokens sigils from "./tokens" { Sigil }
+
+@tokens {
+  whitespace { $[ \t\r\n\u{b}\u{c}]+ }
+
+  Comment { "%" ![\n]* }
+
+  Shebang { "#!" ![\n]* }
+
+  atom { $[a-z] identifierChar* }
+
+  variable { $[A-Z] identifierChar* | "_" identifierChar+ }
+
+  universal { "_" }
+
+  identifierChar { $[a-zA-Z0-9_@] }
+
+  quotedAtom { "'" (![\\'] | "\\" ![])* "'" }
+
+  // `16#ff` and `2#1010` write a number in a base of their own, and the
+  // underscore between digits arrived with OTP 27.
+  Integer { $[0-9] $[0-9_]* ("#" $[0-9a-zA-Z] $[0-9a-zA-Z_]*)? }
+
+  // A float has to have a digit on both sides of its point. `1.` is the
+  // integer 1 and the period that ends the form it stands at the end of.
+  Float { $[0-9] $[0-9_]* "." $[0-9] $[0-9_]* ($[eE] $[+\-]? $[0-9]+)? }
+
+  // `$a`, `$\n`, `$\x{1f600}` and `$ `, which is a space and reads as one.
+  Char {
+    "$" ("\\" ("x" "{" $[0-9a-fA-F_]+ "}" |
+               "x" $[0-9a-fA-F] $[0-9a-fA-F]? |
+               "^" ![] |
+               $[0-7] $[0-7]? $[0-7]? |
+               ![]) |
+         ![\\])
+  }
+
+  Ellipsis { "..." }
+
+  "->" "||" "<<" ">>" "&&"
+  "++" "--" "==" "/=" "=<" ">=" "=:=" "=/="
+  "?=" "=>" ":=" "<-" "<:-" "<=" "<:=" "::" ".."
+  "*" "/" "+" "-" "!" "<" ">" "=" "|"
+  "(" ")" "[" "]" "{" "}"
+  "," ";" ":" "." "#" "?"
+
+  @precedence { Float, Ellipsis, "..", Integer, "." }
+  @precedence { Shebang, "#" }
+  // `_Ignored` is a variable and `_` on its own is not, so the longer token
+  // has to be the one that wins where both could stand.
+  @precedence { variable, universal }
+}
+
+@detectDelim

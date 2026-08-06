@@ -1,0 +1,104 @@
+# A module and its exports
+
+-module(counter).
+-export([start/0, add/2]).
+
+==>
+
+File(Attribute(AttributeStart,AttributeName,ArgumentList("(",Atom,")"),FormEnd),Attribute(AttributeStart,AttributeName,ArgumentList("(",List("[",BinaryExpression(Atom,"/",Integer),",",BinaryExpression(Atom,"/",Integer),"]"),")"),FormEnd))
+
+# A function with two clauses
+
+add(X, Y) -> X + Y;
+add(X, Y, Z) -> X + Y + Z.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,",",Variable,")"),"->",Body(BinaryExpression(Variable,"+",Variable))),";",FunctionClause(FunctionName,ArgumentList("(",Variable,",",Variable,",",Variable,")"),"->",Body(BinaryExpression(BinaryExpression(Variable,"+",Variable),"+",Variable))),FormEnd))
+
+# A guard
+
+positive(N) when is_integer(N), N > 0 -> true.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,")"),Guard(when,CallExpression(Atom,ArgumentList("(",Variable,")")),",",BinaryExpression(Variable,">",Integer)),"->",Body(Atom)),FormEnd))
+
+# A spec, with a constraint
+
+-spec add(integer(), integer()) -> Sum when Sum :: integer().
+
+==>
+
+File(SpecAttribute(AttributeStart,spec,SpecName(Atom),FunctionSignature(ArgumentTypes("(",TypeApplication(TypeName,TypeArguments("(",")")),",",TypeApplication(TypeName,TypeArguments("(",")")),")"),"->",Variable),when,TypeConstraints(BinaryType(Variable,"::",TypeApplication(TypeName,TypeArguments("(",")")))),FormEnd))
+
+# A spec with a second clause, and one written for another module
+
+-spec f(atom()) -> ok; (integer()) -> error.
+-spec lists:reverse([T]) -> [T].
+
+==>
+
+File(SpecAttribute(AttributeStart,spec,SpecName(Atom),FunctionSignature(ArgumentTypes("(",TypeApplication(TypeName,TypeArguments("(",")")),")"),"->",TypeName),";",FunctionSignature(ArgumentTypes("(",TypeApplication(TypeName,TypeArguments("(",")")),")"),"->",TypeName),FormEnd),SpecAttribute(AttributeStart,spec,SpecName(Atom,":",Atom),FunctionSignature(ArgumentTypes("(",ListType("[",Variable,"]"),")"),"->",ListType("[",Variable,"]")),FormEnd))
+
+# A type, an opaque one and a union
+
+-type name() :: atom() | string().
+-opaque queue(T) :: {[T], [T]}.
+
+==>
+
+File(TypeAttribute(AttributeStart,type,TypeDefinition(TypeName,TypeParameters("(",")"),"::",BinaryType(TypeApplication(TypeName,TypeArguments("(",")")),"|",TypeApplication(TypeName,TypeArguments("(",")")))),FormEnd),TypeAttribute(AttributeStart,opaque,TypeDefinition(TypeName,TypeParameters("(",Variable,")"),"::",TupleType("{",ListType("[",Variable,"]"),",",ListType("[",Variable,"]"),"}")),FormEnd))
+
+# A record, whose fields carry defaults and types
+
+-record(state, {name :: atom(), count = 0 :: non_neg_integer()}).
+
+==>
+
+File(Attribute(AttributeStart,AttributeName,ArgumentList("(",Atom,",",Tuple("{",BinaryExpression(Atom,"::",TypeApplication(TypeName,TypeArguments("(",")"))),",",BinaryExpression(BinaryExpression(Atom,"=",Integer),"::",TypeApplication(TypeName,TypeArguments("(",")"))),"}"),")"),FormEnd))
+
+# The record declaration OTP 29 writes with a hash
+
+-record #point{x = 0 :: integer(), y = 0 :: integer()}.
+
+==>
+
+File(RecordAttribute(AttributeStart,record,"#",RecordName,RecordFields("{",RecordField(Field,"=",BinaryExpression(Integer,"::",TypeApplication(TypeName,TypeArguments("(",")")))),",",RecordField(Field,"=",BinaryExpression(Integer,"::",TypeApplication(TypeName,TypeArguments("(",")")))),"}"),FormEnd))
+
+# Documentation, written without brackets
+
+-moduledoc "A counter.".
+-doc false.
+
+==>
+
+File(DocAttribute(AttributeStart,moduledoc,String(StringStart,StringContent,StringEnd),FormEnd),DocAttribute(AttributeStart,doc,Atom,FormEnd))
+
+# The preprocessor, whose words are attributes of their own
+
+-define(LIMIT, 100).
+-ifdef(DEBUG).
+-else.
+-endif.
+
+==>
+
+File(Attribute(AttributeStart,AttributeName,ArgumentList("(",Variable,",",Integer,")"),FormEnd),Attribute(AttributeStart,AttributeName,ArgumentList("(",Variable,")"),FormEnd),Attribute(AttributeStart,AttributeName,FormEnd),Attribute(AttributeStart,AttributeName,FormEnd))
+
+# A macro standing where a form does
+
+?TEST(first);
+?TEST(second).
+
+==>
+
+File(ExpressionForm(Body(CallExpression(MacroCall("?",MacroName),ArgumentList("(",Atom,")"))),";",Body(CallExpression(MacroCall("?",MacroName),ArgumentList("(",Atom,")"))),FormEnd))
+
+# A quoted atom names a function
+
+'$handle_undefined_function'(Name, Args) -> erlang:error({undef, Name, Args}).
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,",",Variable,")"),"->",Body(CallExpression(RemoteExpression(Atom,":",Atom),ArgumentList("(",Tuple("{",Atom,",",Variable,",",Variable,"}"),")")))),FormEnd))

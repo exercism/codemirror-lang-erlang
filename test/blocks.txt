@@ -1,0 +1,63 @@
+# A case, whose first clause carries a guard
+
+f(X) -> case X of {ok, V} when is_list(V) -> V; _ -> [] end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,")"),"->",Body(CaseExpression(case,Variable,of,CaseClause(Tuple("{",Atom,",",Variable,"}"),Guard(when,CallExpression(Atom,ArgumentList("(",Variable,")"))),"->",Body(Variable)),";",CaseClause(Universal,"->",Body(List("[","]"))),end))),FormEnd))
+
+# An if, whose clause heads are guards and nothing else
+
+f(X) -> if X > 0 -> pos; true -> neg end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,")"),"->",Body(IfExpression(if,IfClause(BinaryExpression(Variable,">",Integer),"->",Body(Atom)),";",IfClause(Atom,"->",Body(Atom)),end))),FormEnd))
+
+# A receive with a timeout
+
+loop() -> receive stop -> ok; {msg, M} -> loop() after 5000 -> timeout end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(ReceiveExpression(receive,CaseClause(Atom,"->",Body(Atom)),";",CaseClause(Tuple("{",Atom,",",Variable,"}"),"->",Body(CallExpression(Atom,ArgumentList("(",")")))),after,Integer,"->",Body(Atom),end))),FormEnd))
+
+# A try with all four of its parts, and a stack trace in the pattern
+
+f() -> try risky() of ok -> done catch throw:E:S -> {E, S} after cleanup() end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(TryExpression(try,Body(CallExpression(Atom,ArgumentList("(",")"))),of,CaseClause(Atom,"->",Body(Atom)),catch,CatchClause(RemoteExpression(RemoteExpression(Atom,":",Variable),":",Variable),"->",Body(Tuple("{",Variable,",",Variable,"}"))),after,Body(CallExpression(Atom,ArgumentList("(",")"))),end))),FormEnd))
+
+# A maybe block and the else that catches what did not match
+
+f() -> maybe {ok, V} ?= find(), V else error -> none end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(MaybeExpression(maybe,Body(BinaryExpression(Tuple("{",Atom,",",Variable,"}"),"?=",CallExpression(Atom,ArgumentList("(",")"))),",",Variable),else,CaseClause(Atom,"->",Body(Atom)),end))),FormEnd))
+
+# A block
+
+f() -> begin a(), b() end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(BlockExpression(begin,Body(CallExpression(Atom,ArgumentList("(",")")),",",CallExpression(Atom,ArgumentList("(",")"))),end))),FormEnd))
+
+# A fun that can call itself
+
+f() -> fun Loop(0) -> done; Loop(N) -> Loop(N - 1) end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(FunExpression(fun,FunClause(Variable,ArgumentList("(",Integer,")"),"->",Body(Atom)),";",FunClause(Variable,ArgumentList("(",Variable,")"),"->",Body(CallExpression(Variable,ArgumentList("(",BinaryExpression(Variable,"-",Integer),")")))),end))),FormEnd))
+
+# The words `maybe` and `else` are still atoms where a block cannot stand
+
+f() -> case g() of maybe -> 1; else -> 2 end.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(CaseExpression(case,CallExpression(Atom,ArgumentList("(",")")),of,CaseClause(Atom,"->",Body(Integer)),";",CaseClause(Atom,"->",Body(Integer)),end))),FormEnd))

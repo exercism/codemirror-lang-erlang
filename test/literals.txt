@@ -1,0 +1,50 @@
+# Strings written next to each other are one string
+
+f() -> "a" "b".
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(String(StringStart,StringContent,StringEnd,StringStart,StringContent,StringEnd))),FormEnd))
+
+# Sigils, named and not, escaping and verbatim
+
+f() -> ~"binary", ~b/bytes/, ~S"verbatim\n".
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(Sigil,",",Sigil,",",Sigil)),FormEnd))
+
+# Numbers, in every base the language writes them in
+
+f() -> $a + $\n + 16#ff + 2#1010 + 1_000 + 1.5e3.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(BinaryExpression(BinaryExpression(BinaryExpression(BinaryExpression(BinaryExpression(Char,"+",Char),"+",Integer),"+",Integer),"+",Integer),"+",Float))),FormEnd))
+
+# Macros, and the atom that has to be quoted
+
+f() -> ?MODULE:name(), ?assertEqual(1, 2), 'quoted atom'.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(CallExpression(RemoteExpression(MacroCall("?",MacroName),":",Atom),ArgumentList("(",")")),",",CallExpression(MacroCall("?",MacroName),ArgumentList("(",Integer,",",Integer,")")),",",QuotedAtom)),FormEnd))
+
+# A comment runs to the end of its line, and the period inside it ends nothing
+
+f() -> ok. % done. or is it
+g() -> ok.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(Atom)),FormEnd),Comment,FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(Atom)),FormEnd))
+
+# A triple-quoted string holds quotes of its own
+
+f() -> """
+    a "quoted" line
+    """.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(TripleString)),FormEnd))

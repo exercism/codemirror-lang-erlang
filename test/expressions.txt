@@ -1,0 +1,87 @@
+# A list comprehension
+
+f() -> [X * 2 || X <- L, X > 1].
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(List("[",BinaryExpression(Variable,"*",Integer),Qualifiers("||",BinaryExpression(Variable,"<-",Variable),",",BinaryExpression(Variable,">",Integer)),"]"))),FormEnd))
+
+# A binary comprehension, holding a binary
+
+f() -> << <<B:8>> || B <- Bytes >>.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(Bitstring("<<",Bitstring("<<",RemoteExpression(Variable,":",Integer),">>"),Qualifiers("||",BinaryExpression(Variable,"<-",Variable)),">>"))),FormEnd))
+
+# A map, matched and built
+
+f(#{a := A, b := B}) -> #{a => A, b => B, c => 1}.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Map("#",MapFields("{",BinaryExpression(Atom,":=",Variable),",",BinaryExpression(Atom,":=",Variable),"}")),")"),"->",Body(Map("#",MapFields("{",BinaryExpression(Atom,"=>",Variable),",",BinaryExpression(Atom,"=>",Variable),",",BinaryExpression(Atom,"=>",Integer),"}")))),FormEnd))
+
+# A record updated from its own field
+
+f(S) -> S#state{count = S#state.count + 1}.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,")"),"->",Body(RecordUpdate(Variable,"#",RecordName,RecordFields("{",RecordField(Field,"=",BinaryExpression(RecordAccess(Variable,"#",RecordName,".",Field),"+",Integer)),"}")))),FormEnd))
+
+# The index of a field, which is a number rather than a value
+
+f() -> #point.x.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(RecordIndex("#",RecordName,".",Field))),FormEnd))
+
+# Bit syntax, whose size and type specifiers are the ordinary operators
+
+f(<<Len:16/big-unsigned, Rest/binary>>) -> {Len, Rest}.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Bitstring("<<",BinaryExpression(BinaryExpression(RemoteExpression(Variable,":",Integer),"/",Atom),"-",Atom),",",BinaryExpression(Variable,"/",Atom),">>"),")"),"->",Body(Tuple("{",Variable,",",Variable,"}"))),FormEnd))
+
+# A map updated
+
+f() -> M#{k := v}.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(MapUpdate(Variable,"#",MapFields("{",BinaryExpression(Atom,":=",Atom),"}")))),FormEnd))
+
+# A remote call, taking a named function as its argument
+
+f() -> lists:map(fun erlang:abs/1, L).
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(CallExpression(RemoteExpression(Atom,":",Atom),ArgumentList("(",FunExpression(fun,FunctionReference(Atom,":",Atom,"/",Integer)),",",Variable,")")))),FormEnd))
+
+# `catch` reaches as far right as it can
+
+f() -> catch g() + 1.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(CatchExpression(catch,BinaryExpression(CallExpression(Atom,ArgumentList("(",")")),"+",Integer)))),FormEnd))
+
+# A message sent
+
+f() -> Pid ! {self(), stop}.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(BinaryExpression(Variable,"!",Tuple("{",CallExpression(Atom,ArgumentList("(",")")),",",Atom,"}")))),FormEnd))
+
+# A cons cell taken apart
+
+f() -> [H | T] = L, H.
+
+==>
+
+File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",")"),"->",Body(BinaryExpression(List("[",Variable,"|",Variable,"]"),"=",Variable),",",Variable)),FormEnd))
