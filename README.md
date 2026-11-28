@@ -1,16 +1,42 @@
-# @codincod/codemirror-lang-erlang
+# @exercism/codemirror-lang-erlang
+
+This is Exercism's fork of
+[@codincod/codemirror-lang-erlang](https://codeberg.org/reeven/codemirror-lang-erlang),
+written by CodinCod. Exercism uses it in the Erlang editor on
+[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
+and `master` follows upstream.
+
+The fork adds three things:
+
+- The grammar reads an attribute with spaces after its hyphen, such as
+  `- spec f() -> ok.`, which the compiler accepts.
+- Completion offers the names declared in the file. That covers the file's
+  functions with their arities (as `add/2` inside `-export([...])` and after
+  `fun`), macros after `?`, records after `#`, a record's fields after
+  `#point.` and inside its braces, and the variables of the clause around the
+  cursor. A variable bound inside a `fun` or a comprehension is offered only
+  inside it.
+- Completion offers the functions of `lists`, `maps`, `string`, `io`,
+  `io_lib`, `math`, `proplists` and `erlang` after the module name and a colon,
+  attribute names after a hyphen at the start of a line, and snippets for
+  function clauses, `case`, `if`, `receive`, `fun`, `try`, `begin` and the
+  `-module` and `-export` header. It offers nothing inside strings and
+  comments.
+
+The rest of this README is upstream's.
+
 
 Erlang language support for [CodeMirror 6](https://codemirror.net/), built on a
 [Lezer](https://lezer.codemirror.net/) grammar written from scratch. No Lezer
 grammar for Erlang existed before this one.
 
 ```bash
-npm install @codincod/codemirror-lang-erlang
+npm install @exercism/codemirror-lang-erlang
 ```
 
 ```js
 import {EditorView, basicSetup} from "codemirror"
-import {erlang} from "@codincod/codemirror-lang-erlang"
+import {erlang} from "@exercism/codemirror-lang-erlang"
 
 new EditorView({
   doc: "-module(hello).\n-export([world/0]).\n\nworld() -> io:format(\"hello~n\").\n",
