@@ -102,3 +102,12 @@ File(ExpressionForm(Body(CallExpression(MacroCall("?",MacroName),ArgumentList("(
 ==>
 
 File(FunctionDefinition(FunctionClause(FunctionName,ArgumentList("(",Variable,",",Variable,")"),"->",Body(CallExpression(RemoteExpression(Atom,":",Atom),ArgumentList("(",Tuple("{",Atom,",",Variable,",",Variable,"}"),")")))),FormEnd))
+
+# A space between the hyphen and the attribute's name
+
+- spec score(string()) -> integer().
+- export([score/1]).
+
+==>
+
+File(SpecAttribute(AttributeStart,spec,SpecName(Atom),FunctionSignature(ArgumentTypes("(",TypeApplication(TypeName,TypeArguments("(",")")),")"),"->",TypeApplication(TypeName,TypeArguments("(",")"))),FormEnd),Attribute(AttributeStart,AttributeName,ArgumentList("(",List("[",BinaryExpression(Atom,"/",Integer),"]"),")"),FormEnd))

@@ -68,14 +68,17 @@ function isUpper(ch: number) {
 /// The hyphen that opens an attribute, told from the one that negates a
 /// number by where it stands. A form may begin with either, and only this one
 /// is followed by the lowercase word that names it, so `-module(m)` is an
-/// attribute and `-1 + 2` is arithmetic the shell was handed.
+/// attribute and `-1 + 2` is arithmetic the shell was handed. The compiler
+/// lets spaces stand between the hyphen and the word, so `- spec f() -> ok.`
+/// is an attribute too, and the spaces go into the token.
 export const attributes = new ExternalTokenizer((input: InputStream, stack: Stack) => {
   if (input.next != Ch.Dash) return
-  const after = input.peek(1)
+  let gap = 1
+  while (input.peek(gap) == Ch.Space || input.peek(gap) == Ch.Tab) gap++
+  const after = input.peek(gap)
   if (!(after >= Ch.LowerA && after <= Ch.LowerZ)) return
   if (!stack.canShift(AttributeStart)) return
-  input.advance()
-  input.acceptToken(AttributeStart)
+  input.acceptToken(AttributeStart, gap)
 })
 
 /// Whether the position stands at the start of a line, counting the spaces
