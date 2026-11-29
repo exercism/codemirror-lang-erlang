@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+
+This is Exercism's first release of the package, published as
+`@exercism/codemirror-lang-erlang`. It adds completion of the file's functions,
+macros, records and variables, standard library functions after a module name,
+and snippets, and parses an attribute with spaces after its hyphen, such as
+`- spec f() -> ok.`.
+
 ## 0.1.0
 
 First release.
