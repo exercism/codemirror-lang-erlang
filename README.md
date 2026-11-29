@@ -70,17 +70,13 @@ A `-define` whose body is not an expression. `-define(F(T, R), T:R -> ok)` is
 a fragment of a clause and the preprocessor pastes it into place; nothing that
 parses Erlang before the preprocessor runs can read it as anything.
 
-## Development
+## Building and testing
 
 ```bash
-npm test        # the parse specs and the editor tests
-npm run corpus  # error-node count over a directory of real Erlang
-npm run gaps    # what it could not parse, grouped by shape
+npm install   # installs the dependencies and builds dist/
+npm run build # regenerates the parser and rebuilds dist/
+npm test      # builds, then runs the tests
 ```
-
-`npm run corpus` and `npm run gaps` want
-[lezer-survey](https://codeberg.org/reeven/lezer-survey) checked out beside
-this repository, and a path: `npm run corpus -- ~/corpora/erlang`.
 
 ## Licence
 
