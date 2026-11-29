@@ -3,8 +3,7 @@
 This is Exercism's fork of
 [@codincod/codemirror-lang-erlang](https://codeberg.org/reeven/codemirror-lang-erlang),
 written by CodinCod. Exercism uses it in the Erlang editor on
-[exercism.org](https://exercism.org). Our changes live on the `exercism` branch,
-and `master` follows upstream.
+[exercism.org](https://exercism.org). Our changes are on the `main` branch.
 
 The fork adds three things:
 
@@ -14,14 +13,14 @@ The fork adds three things:
   functions with their arities (as `add/2` inside `-export([...])` and after
   `fun`), macros after `?`, records after `#`, a record's fields after
   `#point.` and inside its braces, and the variables of the clause around the
-  cursor. A variable bound inside a `fun` or a comprehension is offered only
-  inside it.
+  cursor. Completion offers a variable bound inside a `fun` or a comprehension within
+  that `fun` or comprehension.
 - Completion offers the functions of `lists`, `maps`, `string`, `io`,
   `io_lib`, `math`, `proplists` and `erlang` after the module name and a colon,
   attribute names after a hyphen at the start of a line, and snippets for
   function clauses, `case`, `if`, `receive`, `fun`, `try`, `begin` and the
-  `-module` and `-export` header. It offers nothing inside strings and
-  comments.
+  `-module` and `-export` header. Completion is switched off inside
+  strings and comments.
 
 The rest of this README is upstream's.
 
