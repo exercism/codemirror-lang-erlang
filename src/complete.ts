@@ -10,6 +10,7 @@ import {
 import {syntaxTree} from "@codemirror/language"
 import {EditorState} from "@codemirror/state"
 import {SyntaxNode} from "@lezer/common"
+import {onlyAtCursor} from "./typed-word"
 
 // ── Fixed lists ───────────────────────────────────────────────────────────────
 
@@ -431,7 +432,7 @@ export const erlangCompletionSource: CompletionSource = (
   const options: Completion[] = [
     ...variablesInScope(state, inner, {from, to: pos}),
     ...functionOptions(decls, false)
-  ]
+  ].filter(o => !onlyAtCursor(context, o.label))
   const recordName = enclosingRecord(state, inner)
   if (recordName)
     for (const label of decls.records.get(recordName) ?? []) options.push({label, type: "property"})
